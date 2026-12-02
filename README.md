@@ -14,6 +14,12 @@ they hit the grass.
 - **Move:** ← → or A / D, or move the mouse. Lulu follows in the same frame.
 - **Catch a good orange:** +10 points. **Golden orange:** +25 points.
 - **Combo:** every 3rd catch in a row without a miss pays a +15 bonus.
+- **Fever:** every 6th catch in a row lights a 6-second fever — every point
+  doubles while it lasts. One miss ends the streak and the fever.
+- **Dash:** Shift, or double-tap ← →, bursts Lulu sideways to rescue a far
+  orange (1.2 s cooldown).
+- **Fruit rain:** from wave 3 the trees sometimes shake loose three drops
+  at once.
 - **Danger:** a rotten orange or a stone that hits Lulu costs 1 life — and so
   does a good orange you let fall past her. 3 lives.
 - **Waves:** every 12 catches raises the wave; the fruit falls faster and
