@@ -11,9 +11,16 @@ export function createInput(canvas) {
   let actions = 0;
   let mouseX = null;
   let mouseActive = false;
+  let dashQueued = false;
+  // Double-tap an arrow key to dash that way, same as Shift.
+  let lastTap = { code: '', at: 0 };
 
   function press(action) {
     actions |= action;
+  }
+
+  function queueDash() {
+    dashQueued = true;
   }
 
   window.addEventListener('keydown', (event) => {
@@ -26,6 +33,12 @@ export function createInput(canvas) {
       press(ACTION_PAUSE);
     } else if (event.code === 'KeyR') {
       press(ACTION_RESTART);
+    } else if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      queueDash();
+    } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'KeyA' || event.code === 'KeyD') {
+      const now = performance.now();
+      if (lastTap.code === event.code && now - lastTap.at < 280) queueDash();
+      lastTap = { code: event.code, at: now };
     }
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
@@ -54,6 +67,12 @@ export function createInput(canvas) {
     },
     mouseX() {
       return mouseActive ? mouseX : null;
+    },
+    // One-shot: true once per Shift press or arrow double-tap.
+    dashPressed() {
+      const queued = dashQueued;
+      dashQueued = false;
+      return queued;
     },
     takeActions() {
       const taken = actions;

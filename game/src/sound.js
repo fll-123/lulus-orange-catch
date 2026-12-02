@@ -48,6 +48,14 @@ export function createSound() {
       tone(1046, 0.09, 'square', 0.1);
       setTimeout(() => tone(1568, 0.14, 'square', 0.1), 80);
     },
+    fever() {
+      tone(1046, 0.09, 'triangle', 0.16);
+      setTimeout(() => tone(1318, 0.09, 'triangle', 0.16), 80);
+      setTimeout(() => tone(1760, 0.18, 'triangle', 0.16), 160);
+    },
+    dash() {
+      tone(500, 0.12, 'sine', 0.12, 1100);
+    },
     badHit() {
       tone(220, 0.25, 'sawtooth', 0.16, 90);
     },

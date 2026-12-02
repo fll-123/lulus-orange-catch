@@ -9,9 +9,10 @@
 
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_BAD, EVENT_CATCH, EVENT_COMBO, EVENT_GOLDEN, EVENT_MISS, EVENT_OVER } from './world.js';
+import { createWorld, EVENT_BAD, EVENT_CATCH, EVENT_COMBO, EVENT_DASH, EVENT_FEVER, EVENT_GOLDEN, EVENT_MISS, EVENT_OVER } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_RESTART, createInput } from './input.js';
 import { createSound } from './sound.js';
+import { createEffects } from './effects.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 
@@ -28,6 +29,7 @@ const status = document.getElementById('status');
 const world = createWorld(createRandom(seed));
 const renderer = createRenderer(canvas);
 const sound = createSound();
+const effects = createEffects();
 
 function readBest() {
   try {
@@ -46,10 +48,10 @@ function saveBest(value) {
 }
 
 function runShot(name) {
-  const scene = stageShot(name, world);
+  const scene = stageShot(name, world, effects);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, scene.best, false);
+    renderer.draw(world.state, scene.screen, scene.best, false, effects);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -108,8 +110,28 @@ function runGame() {
     if (events & EVENT_GOLDEN) sound.catchGolden();
     else if (events & EVENT_CATCH) sound.catchOrange();
     if (events & EVENT_COMBO) sound.combo();
+    if (events & EVENT_FEVER) sound.fever();
+    if (events & EVENT_DASH) sound.dash();
     if (events & EVENT_BAD) sound.badHit();
     if (events & EVENT_MISS) sound.miss();
+  }
+
+  // Turn world events into visible juice at Lulu's basket.
+  function showEffectsFor(events, feverWasOn) {
+    const x = world.state.luluX;
+    const y = 470;
+    if (events & EVENT_GOLDEN) {
+      effects.burst(x, y, 'golden');
+      effects.popup(x, y - 40, feverWasOn ? '+50' : '+25', '#ffd94d');
+    } else if (events & EVENT_CATCH) {
+      effects.burst(x, y, 'orange');
+      effects.popup(x, y - 40, feverWasOn ? '+20' : '+10');
+    }
+    if (events & EVENT_FEVER) {
+      effects.burst(x, y, 'golden');
+      effects.popup(x, y - 80, 'FEVER! x2', '#ffd94d');
+    }
+    if (events & EVENT_DASH) effects.dust(x, 560);
   }
 
   function step() {
@@ -117,9 +139,11 @@ function runGame() {
       world.step(STEP, 0, null, true);
       return;
     }
-    const events = world.step(STEP, input.direction(), input.mouseX(), false);
+    const feverWasOn = world.state.fever > 0;
+    const events = world.step(STEP, input.direction(), input.mouseX(), false, input.dashPressed());
     if (events & (EVENT_BAD | EVENT_MISS)) hurtUntil = performance.now() + 220;
     playSoundFor(events);
+    showEffectsFor(events, feverWasOn);
     if (events & EVENT_OVER) endGame();
     else if (events & EVENT_BAD) announce(`Hit. ${world.state.lives} ${world.state.lives === 1 ? 'life' : 'lives'} left.`);
     else if (events & EVENT_MISS) announce(`Missed one. ${world.state.lives} ${world.state.lives === 1 ? 'life' : 'lives'} left.`);
@@ -127,7 +151,8 @@ function runGame() {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
+    const frameDt = Math.min((now - last) / 1000, MAX_FRAME);
+    accumulator += frameDt;
     last = now;
     handleActions();
     if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
@@ -135,10 +160,11 @@ function runGame() {
         step();
         accumulator -= STEP;
       }
+      effects.update(frameDt);
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, best, now < hurtUntil);
+    renderer.draw(world.state, screen, best, now < hurtUntil, effects);
   }
 
   // Leaving the tab pauses a running game rather than letting fruit fall unseen.

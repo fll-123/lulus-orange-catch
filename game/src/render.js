@@ -3,7 +3,7 @@
 // top left) and the title / pause / game-over screens. Canvas 2D only,
 // every sprite drawn in code — no image files.
 
-import { GROUND_Y, LULU_HEIGHT, LULU_WIDTH, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
+import { FEVER_SECONDS, GROUND_Y, LULU_HEIGHT, LULU_WIDTH, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -34,6 +34,27 @@ function drawOrchard(ctx, time) {
   sky.addColorStop(1, '#ffe9a8');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+
+  // Distant hills, so the sky is not one flat gradient.
+  ctx.fillStyle = '#a5d98e';
+  ctx.beginPath();
+  ctx.moveTo(0, 470);
+  ctx.quadraticCurveTo(180, 380, 380, 460);
+  ctx.quadraticCurveTo(560, 530, 760, 450);
+  ctx.quadraticCurveTo(880, 410, VIEW_WIDTH, 470);
+  ctx.lineTo(VIEW_WIDTH, GROUND_Y);
+  ctx.lineTo(0, GROUND_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8ccb76';
+  ctx.beginPath();
+  ctx.moveTo(0, 500);
+  ctx.quadraticCurveTo(240, 440, 480, 500);
+  ctx.quadraticCurveTo(720, 545, VIEW_WIDTH, 495);
+  ctx.lineTo(VIEW_WIDTH, GROUND_Y);
+  ctx.lineTo(0, GROUND_Y);
+  ctx.closePath();
+  ctx.fill();
 
   // Sun with a slow pulse.
   ctx.fillStyle = '#fff176';
@@ -74,6 +95,35 @@ function drawOrchard(ctx, time) {
     ctx.lineTo(x + 10, GROUND_Y + 34);
     ctx.fill();
   }
+
+  // Wildflowers along the grass, and two butterflies drifting by.
+  const flowers = [[90, 606, '#ff8fb3'], [210, 622, '#ffffff'], [330, 604, '#ffd94d'], [560, 620, '#ff8fb3'], [700, 606, '#ffffff'], [820, 622, '#ffd94d'], [905, 604, '#ff8fb3']];
+  for (const [fx, fy, color] of flowers) {
+    ctx.fillStyle = color;
+    for (let p = 0; p < 5; p += 1) {
+      const a = (p / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(fx + Math.cos(a) * 4, fy + Math.sin(a) * 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffdf3d';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const [base, y, speed, color] of [[300, 220, 26, '#ff9ecf'], [640, 170, 19, '#b79cff']]) {
+    const bx = ((base + time * speed) % (VIEW_WIDTH + 120)) - 60;
+    const by = y + Math.sin(time * 2.1 + base) * 14;
+    const flap = Math.sin(time * 14 + base) * 0.7;
+    ctx.fillStyle = color;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.beginPath();
+    ctx.ellipse(-5, 0, 6, 4 + flap * 2, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(5, 0, 6, 4 + flap * 2, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawTree(ctx, x, baseY, size) {
@@ -93,13 +143,30 @@ function drawTree(ctx, x, baseY, size) {
   }
 }
 
-function drawLulu(ctx, x, time, hurt) {
+function drawLulu(ctx, x, time, hurt, squash, fever) {
   const top = GROUND_Y - LULU_HEIGHT;
   const bob = Math.sin(time * 6) * 2;
   const blink = (time % 3.4) < 0.14;
   ctx.save();
   ctx.translate(x, top + bob);
   if (hurt) ctx.globalAlpha = 0.55;
+
+  // Fever glow: a warm gold halo while double points are on.
+  if (fever) {
+    const glow = ctx.createRadialGradient(0, 36, 10, 0, 36, 100);
+    glow.addColorStop(0, 'rgba(255, 215, 0, 0.55)');
+    glow.addColorStop(1, 'rgba(255, 215, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 36, 100, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Catch squash: Lulu squashes down on a catch, then springs back.
+  const squashAmount = squash > 0 ? squash / 0.18 : 0;
+  ctx.translate(0, LULU_HEIGHT);
+  ctx.scale(1 + 0.16 * squashAmount, 1 - 0.2 * squashAmount);
+  ctx.translate(0, -LULU_HEIGHT);
 
   // Feet.
   ctx.fillStyle = '#c98a2e';
@@ -284,6 +351,18 @@ function drawHud(ctx, state) {
   ctx.fillStyle = '#ff6b81';
   ctx.fillText(hearts, VIEW_WIDTH - 18, 30);
 
+  // Fever meter: a gold bar draining under the HUD while x2 is on.
+  if (state.fever > 0) {
+    const barW = 220;
+    const barX = VIEW_WIDTH / 2 - barW / 2;
+    ctx.fillStyle = 'rgba(20, 30, 20, 0.55)';
+    roundRect(ctx, barX - 3, 60, barW + 6, 12, 6);
+    ctx.fill();
+    ctx.fillStyle = '#ffd94d';
+    roundRect(ctx, barX, 62, barW * (state.fever / FEVER_SECONDS), 8, 4);
+    ctx.fill();
+  }
+
   if (state.message && state.messageTime > 0) {
     ctx.textAlign = 'center';
     ctx.font = 'bold 26px system-ui, sans-serif';
@@ -339,18 +418,27 @@ export function createRenderer(canvas) {
   fit();
   window.addEventListener('resize', fit);
 
-  function draw(state, screen, best, hurt) {
+  function draw(state, screen, best, hurt, effects) {
     state.best = best;
+    // A bad hit shakes the whole orchard for a split second.
+    ctx.save();
+    if (state.shake > 0) {
+      const strength = state.shake / 0.25;
+      ctx.translate((Math.random() - 0.5) * 10 * strength, (Math.random() - 0.5) * 8 * strength);
+    }
     drawOrchard(ctx, state.time);
     for (const item of state.items) drawItem(ctx, item);
-    drawLulu(ctx, state.luluX, state.time, hurt);
+    drawLulu(ctx, state.luluX, state.time, hurt, state.squash, state.fever > 0);
+    if (effects) effects.draw(ctx);
+    ctx.restore();
     drawHud(ctx, state);
 
     if (screen === SCREEN_TITLE) {
       drawPanel(ctx, "LULU'S ORANGE CATCH", [
         'Move Lulu with ← → or A / D, or the mouse.',
         'Catch oranges: +10 · golden oranges: +25',
-        '3 catches in a row: +15 combo bonus.',
+        '3 catches in a row: +15 combo · 6 in a row: FEVER x2!',
+        'Shift or double-tap ← → to DASH for a far orange.',
         'Rotten oranges and stones cost a life.',
         'A good orange you let fall costs a life too!',
         '3 lives · 12 catches raise the wave.',
